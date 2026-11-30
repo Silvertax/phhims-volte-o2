@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.11 (2026-11-30)
+
+- Fixed: VoLTE could stop working without the phone noticing. When a connection problem came up while PhhIms thought a call was going on, it postponed reconnecting until the call ended, and sometimes that never happened. Android still showed VoLTE as ready, so the next outgoing call waited 10 seconds and then went over 2G without HD. PhhIms now checks every minute and reconnects as soon as no call is running. Found in my own radio log; the module patches PhhIms.
+- The radio log buffer is set to 16 MB at every boot, so a saved log still covers the cause of a problem from an hour or more ago. Before, it often only reached back a few minutes.
+
 ## v0.3.10 (2026-11-26)
 
 - Fixed: some outgoing calls stayed on "dialing" without a ringing tone, and the other side heard nothing when they picked up; the call ended about 2 seconds later. Some o2 servers describe the call's audio already in the "ringing" message and leave it out of the "answered" message, which is allowed; PhhIms only switched on microphone and speaker when the "answered" message carried it. It now also starts the audio from the ringing message, and such calls show "ringing" with a ringing tone. Airplane mode on and off helped before, because it often gets you a different o2 server. Found in my own radio log; the module patches PhhIms.
