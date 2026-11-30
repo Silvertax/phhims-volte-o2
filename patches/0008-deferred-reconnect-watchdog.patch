@@ -1,0 +1,44 @@
+diff --git a/app/src/main/java/me/phh/sip/SipHandler.kt b/app/src/main/java/me/phh/sip/SipHandler.kt
+index 97a86a2..4201046 100644
+--- a/app/src/main/java/me/phh/sip/SipHandler.kt
++++ b/app/src/main/java/me/phh/sip/SipHandler.kt
+@@ -484,7 +484,39 @@ class SipHandler(
+     private val imsReconnectSingleFlightReason = AtomicReference<String?>(null)
+ 
+     private var pendingCellularReconnectAfterWfcDisable = false
++    // A reconnect deferred while a call is active or pending runs when the call ends. If that end
++    // is missed, VoLTE stays dead while Android still shows it as ready, so every write arms a
++    // watchdog that runs the reconnect once no call is active or pending any more.
+     private var pendingImsReconnectAfterActiveCallReason: String? = null
++        set(value) {
++            field = value
++            armDeferredReconnectWatchdog()
++        }
++
++    @Volatile
++    private var deferredReconnectWatchdogArmed = false
++
++    private val deferredReconnectWatchdog = Runnable {
++        deferredReconnectWatchdogArmed = false
++        val reason = pendingImsReconnectAfterActiveCallReason ?: return@Runnable
++        if (hasActiveOrPendingCallForImsReconnectDeferral()) {
++            Rlog.d(
++                TAG,
++                "Deferred IMS reconnect still waiting for the call to end: $reason " +
++                    activeOrPendingCallSummaryForReconnectDeferral(),
++            )
++            armDeferredReconnectWatchdog()
++            return@Runnable
++        }
++        Rlog.w(TAG, "Deferred IMS reconnect still pending with no call active or pending; running it now: $reason")
++        runDeferredImsReconnectAfterCallTerminalState("deferred reconnect watchdog")
++    }
++
++    private fun armDeferredReconnectWatchdog() {
++        if (pendingImsReconnectAfterActiveCallReason == null || deferredReconnectWatchdogArmed) return
++        deferredReconnectWatchdogArmed = true
++        myHandler.postDelayed(deferredReconnectWatchdog, 60_000L)
++    }
+     @Volatile
+     private var lastImsAccessChangeUptimeMs: Long = 0L
+     @Volatile

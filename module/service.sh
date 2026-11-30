@@ -5,9 +5,14 @@ CNT=/data/adb/phhims-volte.bootcount
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 
 while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 5; done
+# v0.3.11: a bigger radio log buffer. PhhIms logs a lot during calls, so the default buffer often
+# covers only the last few minutes, and the cause of a failure was gone by the time the log was
+# saved. 16 MB keeps hours of normal use. It is set at every boot and does not survive a reboot.
+logcat -b radio -G 16M >/dev/null 2>&1
 sleep 60
 echo 0 > "$CNT"
 log "boot completed, loop counter reset"
+log "radio log buffer: $(logcat -b radio -g 2>/dev/null | head -1)"
 
 if pm list packages | grep -qx "package:me.phh.ims"; then
   pm grant me.phh.ims android.permission.RECORD_AUDIO >> "$LOG" 2>&1

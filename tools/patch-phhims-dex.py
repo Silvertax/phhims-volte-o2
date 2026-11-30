@@ -50,6 +50,14 @@
 # and a 180 with SDP is reported as progressing like one without.
 # Source equivalent: patches/0007-media-on-final-answer-without-sdp.patch.
 #
+# v0.3.11, VoLTE silently dead until the next call: when a SIP failure (a failed periodic REGISTER,
+# say) happens while PhhIms thinks a call is active or pending, it defers the IMS reconnect until a
+# call ends. Seen on o2: the deferral never ran, Android still showed VoLTE as ready, and the next
+# outgoing call spent 10 s on a dead SIP flow before Android placed it over 2G. Fix: a deferral arms
+# a 60 s watchdog on the SipHandler thread; if the reconnect is still pending and no call is active
+# or pending, it runs it, otherwise it logs why it is still waiting and checks again.
+# Source equivalent: patches/0008-deferred-reconnect-watchdog.patch.
+#
 #   SMALI_DIR=dir/with/baksmali,smali,dexlib2,...jars tools/patch-phhims-dex.py in.apk out.apk
 #
 # Exit 0: patched, 3: already patched (out.apk not written), anything else: error.
@@ -597,6 +605,140 @@ def ringing_sdp_progress(body, signature):
         lambda m: RINGING_SDP_NEW.format(report=m.group(1), log=RINGING_SDP_LOG, drop=m.group(2)), body)
 
 
+# v0.3.11: watchdog for an IMS reconnect deferred until a call ends. SipHandler becomes a Runnable
+# so no new class is needed; every write of pendingImsReconnectAfterActiveCallReason arms it.
+PENDING_FIELD = "Lme/phh/sip/SipHandler;->pendingImsReconnectAfterActiveCallReason:Ljava/lang/String;"
+WATCHDOG_ARMED = "Lme/phh/sip/SipHandler;->phhDeferredWatchdogArmed:Z"
+
+WATCHDOG_METHODS = """
+.method private final phhArmDeferredReconnectWatchdog()V
+    .registers 5
+
+    iget-object v0, p0, %(pending)s
+
+    if-eqz v0, :phh_done
+
+    iget-boolean v0, p0, %(armed)s
+
+    if-nez v0, :phh_done
+
+    const/4 v0, 0x1
+
+    iput-boolean v0, p0, %(armed)s
+
+    iget-object v0, p0, Lme/phh/sip/SipHandler;->myHandler:Landroid/os/Handler;
+
+    const-wide/32 v1, 0xea60
+
+    invoke-virtual {v0, p0, v1, v2}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
+
+    :phh_done
+    return-void
+.end method
+
+.method public final run()V
+    .registers 6
+
+    const/4 v0, 0x0
+
+    iput-boolean v0, p0, %(armed)s
+
+    iget-object v0, p0, %(pending)s
+
+    if-eqz v0, :phh_done
+
+    invoke-direct {p0}, Lme/phh/sip/SipHandler;->hasActiveOrPendingCallForImsReconnectDeferral()Z
+
+    move-result v1
+
+    const-string v2, "PHH SipHandler"
+
+    new-instance v3, Ljava/lang/StringBuilder;
+
+    invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
+
+    if-eqz v1, :phh_run
+
+    const-string v4, "Deferred IMS reconnect still waiting for the call to end: "
+
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v4, " "
+
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-direct {p0}, Lme/phh/sip/SipHandler;->activeOrPendingCallSummaryForReconnectDeferral()Ljava/lang/String;
+
+    move-result-object v4
+
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-static {v2, v3}, Landroid/telephony/Rlog;->d(Ljava/lang/String;Ljava/lang/String;)I
+
+    invoke-direct {p0}, Lme/phh/sip/SipHandler;->phhArmDeferredReconnectWatchdog()V
+
+    return-void
+
+    :phh_run
+    const-string v4, "Deferred IMS reconnect still pending with no call active or pending; running it now: "
+
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-static {v2, v3}, Landroid/telephony/Rlog;->w(Ljava/lang/String;Ljava/lang/String;)I
+
+    const-string v3, "deferred reconnect watchdog"
+
+    invoke-direct {p0, v3}, Lme/phh/sip/SipHandler;->runDeferredImsReconnectAfterCallTerminalState(Ljava/lang/String;)V
+
+    :phh_done
+    return-void
+.end method
+""" % {"pending": PENDING_FIELD, "armed": WATCHDOG_ARMED}
+
+PENDING_WRITE = re.compile(r"(    iput-object \w+, (\w+), " + re.escape(PENDING_FIELD) + r"\n)")
+
+
+def deferred_reconnect_watchdog(text, rel):
+    """v0.3.11: SipHandler implements Runnable; run() is the watchdog tick."""
+    if "phhArmDeferredReconnectWatchdog" in text:
+        return None
+    header = ".super Ljava/lang/Object;\n"
+    field_anchor = ".field private pendingImsReconnectAfterActiveCallReason:Ljava/lang/String;\n"
+    if text.count(header) != 1 or field_anchor not in text or ".implements " in text:
+        die("unexpected SipHandler header in " + rel)
+    if re.search(r"^\.method .* run\(\)V$", text, re.M):
+        die("SipHandler already has run() in " + rel)
+    for needed in ("hasActiveOrPendingCallForImsReconnectDeferral()Z",
+                   "activeOrPendingCallSummaryForReconnectDeferral()Ljava/lang/String;",
+                   "runDeferredImsReconnectAfterCallTerminalState(Ljava/lang/String;)V",
+                   ".field private final myHandler:Landroid/os/Handler;"):
+        if needed not in text:
+            die("missing %s in %s" % (needed, rel))
+    writes = PENDING_WRITE.findall(text)
+    if len(writes) < 5:
+        die("expected the deferred-reconnect writes in " + rel)
+    text = text.replace(header, header + ".implements Ljava/lang/Runnable;\n", 1)
+    # before the anchor, so an annotation that may follow the anchor stays with its field
+    text = text.replace(field_anchor, ".field private volatile phhDeferredWatchdogArmed:Z\n\n" + field_anchor, 1)
+    text = PENDING_WRITE.sub(
+        lambda m: m.group(1) + "\n    invoke-direct/range {%s .. %s}, "
+        "Lme/phh/sip/SipHandler;->phhArmDeferredReconnectWatchdog()V\n" % (m.group(2), m.group(2)),
+        text)
+    return text.rstrip("\n") + "\n" + WATCHDOG_METHODS
+
+
 # (smali file, method signature line or None for the whole class, edit function)
 EDITS = [
     (
@@ -653,6 +795,7 @@ EDITS = [
         "Lme/phh/sip/OutgoingProgressNotification;",
         ringing_sdp_progress,
     ),
+    ("me/phh/sip/SipHandler.smali", None, deferred_reconnect_watchdog),
 ]
 
 

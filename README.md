@@ -1,6 +1,6 @@
 # PhhIms VoLTE for the Galaxy S20 FE (r8q)
 
-KernelSU / Magisk module that brings VoLTE and SMS over IMS to the Snapdragon Galaxy S20 FE (r8q), using the open-source IMS stack PhhIms. It started as an o2 Germany (Telefónica) version of **[buddi0812/r8q-volte-phhims](https://github.com/buddi0812/r8q-volte-phhims)** and now runs with several carriers and ROMs; nine faults in the setup and in PhhIms are fixed along the way (see [Fixed faults](#fixed-faults)). **Testers are wanted**: other carriers, other ROMs and Android 16, see [Testers wanted](#testers-wanted).
+KernelSU / Magisk module that brings VoLTE and SMS over IMS to the Snapdragon Galaxy S20 FE (r8q), using the open-source IMS stack PhhIms. It started as an o2 Germany (Telefónica) version of **[buddi0812/r8q-volte-phhims](https://github.com/buddi0812/r8q-volte-phhims)** and now runs with several carriers and ROMs; ten faults in the setup and in PhhIms are fixed along the way (see [Fixed faults](#fixed-faults)). **Testers are wanted**: other carriers, other ROMs and Android 16, see [Testers wanted](#testers-wanted).
 
 ## Credits
 
@@ -26,7 +26,7 @@ The details below refer to the o2 setup.
 
 - **Worked:** IMS registration, VoLTE calls in both directions, SMS over IMS, mobile data during calls, speakerphone (from v0.3.6), re-registration after reboot
 - **Not available:** Wi-Fi calling, video calls
-- **Fixed:** nine faults so far, see [Fixed faults](#fixed-faults).
+- **Fixed:** ten faults so far, see [Fixed faults](#fixed-faults).
 - **How far this is tested:** with v0.2.2-o2, incoming and outgoing calls still went over VoLTE 13 hours after boot, and the registration was refreshed on schedule. The single 2G fallback noted under v0.2-o2 fits the fault corrected in v0.2.2-o2; there is no log of that call.
 - **Magisk:** works on the Turkcell setup (Magisk 28.1); the others use KernelSU or a fork of it. The module mounts its files itself (overlayfs in `post-fs-data.sh`) without anything KernelSU-specific.
 
@@ -100,6 +100,7 @@ These probably affect anyone running PhhIms on this phone without the system UID
 | 7 | Two ringback tones at once on outgoing calls (the network's and the phone's own) | v0.3.8 | yes (VIVACOM) |
 | 8 | On dual-SIM boots PhhIms could start before the SIM was loaded and stay unregistered (`imsi must not be null`) | v0.3.9 | yes (Turkcell) |
 | 9 | Outgoing calls stayed on "dialing" and ended 2 seconds after the other side answered, when the SDP answer came in the `180 Ringing` and not in the `200 OK` | v0.3.10 | not yet (o2) |
+| 10 | An IMS reconnect deferred until a call ended could stay pending: VoLTE was dead while Android showed it as ready, and the next outgoing call went over 2G after 10 s | v0.3.11 | not yet (o2) |
 
 ## Testers wanted
 
@@ -128,6 +129,13 @@ The carrier list in `overlays/cc/res/xml/vendor.xml` additionally enables VoLTE 
   su -c "logcat -d -b radio | sed -E 's/[0-9]{7,}/NUM/g' > /sdcard/Download/volte-radio.txt"
   ```
   Look it over before posting it publicly.
+
+## Changes in v0.3.11 (2026-11-30)
+
+**VoLTE silently dead until the next call** (o2, in my own radio log). An outgoing call waited 10 seconds and then went over 2G without HD. PhhIms reopens its SIP connection on demand (o2 closes it after about 5 minutes without traffic), and this time the P-CSCF did not answer (`failed to connect to …:6060 after 10000ms`). The log also shows why the registration was in that state: an earlier periodic `REGISTER` had failed, and PhhIms had deferred the IMS reconnect until a call ended (`deferred until call terminal state: periodic REGISTER failed: IOException`), because at that moment it thought a call was active or pending. The deferred reconnect only ran when the next call failed. Until then Android kept showing VoLTE as ready. The moment of the failed `REGISTER` was no longer in the radio log, which reached back only 18 minutes before the call.
+
+- Fix: every time PhhIms defers a reconnect, it arms a watchdog that checks after 60 seconds. If the reconnect is still pending and no call is active or pending, it runs it (`Deferred IMS reconnect still pending with no call active or pending; running it now`); otherwise it logs what it is waiting for and checks again a minute later. [`patches/0008-deferred-reconnect-watchdog.patch`](patches/0008-deferred-reconnect-watchdog.patch) is the source change; `build.sh` applies it to the bytecode.
+- `service.sh` sets the radio log buffer to 16 MB at every boot (`logcat -b radio -G 16M`), and the module log notes the size. A saved radio log then still reaches back to the cause, not just the last few minutes.
 
 ## Changes in v0.3.10 (2026-11-26)
 
@@ -199,7 +207,7 @@ Checked on the test device on 2026-11-11 with the cache entry removed by hand: A
 
 ## Building
 
-**PhhIms APK** (as described by buddi0812): upstream [krazey/ims](https://github.com/krazey/ims) at commit `a3fec01ebc4f51c39026565c4a451fef454637fa` plus [`patches/0001-phhims-for-r8q-pixelos.patch`](patches/0001-phhims-for-r8q-pixelos.patch), [`patches/0002-drop-protected-broadcast.patch`](patches/0002-drop-protected-broadcast.patch), [`patches/0003-report-no-media-outgoing-end.patch`](patches/0003-report-no-media-outgoing-end.patch), [`patches/0004-local-bye-on-main-flow.patch`](patches/0004-local-bye-on-main-flow.patch), [`patches/0005-keep-telecom-audio-mode-owner.patch`](patches/0005-keep-telecom-audio-mode-owner.patch), [`patches/0006-network-ringback-replaces-local.patch`](patches/0006-network-ringback-replaces-local.patch) and [`patches/0007-media-on-final-answer-without-sdp.patch`](patches/0007-media-on-final-answer-without-sdp.patch):
+**PhhIms APK** (as described by buddi0812): upstream [krazey/ims](https://github.com/krazey/ims) at commit `a3fec01ebc4f51c39026565c4a451fef454637fa` plus [`patches/0001-phhims-for-r8q-pixelos.patch`](patches/0001-phhims-for-r8q-pixelos.patch), [`patches/0002-drop-protected-broadcast.patch`](patches/0002-drop-protected-broadcast.patch), [`patches/0003-report-no-media-outgoing-end.patch`](patches/0003-report-no-media-outgoing-end.patch), [`patches/0004-local-bye-on-main-flow.patch`](patches/0004-local-bye-on-main-flow.patch), [`patches/0005-keep-telecom-audio-mode-owner.patch`](patches/0005-keep-telecom-audio-mode-owner.patch), [`patches/0006-network-ringback-replaces-local.patch`](patches/0006-network-ringback-replaces-local.patch), [`patches/0007-media-on-final-answer-without-sdp.patch`](patches/0007-media-on-final-answer-without-sdp.patch) and [`patches/0008-deferred-reconnect-watchdog.patch`](patches/0008-deferred-reconnect-watchdog.patch):
 
 ```sh
 git clone https://github.com/krazey/ims && cd ims
@@ -211,6 +219,7 @@ git apply /path/to/0004-local-bye-on-main-flow.patch
 git apply /path/to/0005-keep-telecom-audio-mode-owner.patch
 git apply /path/to/0006-network-ringback-replaces-local.patch
 git apply /path/to/0007-media-on-final-answer-without-sdp.patch
+git apply /path/to/0008-deferred-reconnect-watchdog.patch
 # edit app/build.gradle: set the SDK path in the bootstrapClasspath line (android-33 platform jar)
 ./gradlew assembleDebug      # Gradle 8.5, AGP 8.2, Kotlin 1.8.10, NDK 25.1.8937393
 ```
@@ -224,7 +233,7 @@ KEYSTORE=my-key.jks SMALI_DIR=path/to/smali-jars \
 PHHIMS_APK=path/to/PhhIms.apk ./build.sh
 ```
 
-The zip ends up in `dist/`. The script needs `python3` and `java`, and in `SMALI_DIR` the baksmali/smali 2.5.2 jars with their dependencies (the list with checksums is in the workflow). It removes the `<protected-broadcast>` declaration from `PHHIMS_APK` and applies the bytecode fixes of v0.3.3 to v0.3.10 that are not there yet, and re-signs the APK with `KEYSTORE` if it changed anything; an APK built with patches 0002 to 0007 is packed as it is. `aapt2 link` needs `--keep-raw-values` (the script sets it): without it, `mnc="07"` is stored as the integer 7, CarrierConfig reads `"7"` and the entry never matches the SIM.
+The zip ends up in `dist/`. The script needs `python3` and `java`, and in `SMALI_DIR` the baksmali/smali 2.5.2 jars with their dependencies (the list with checksums is in the workflow). It removes the `<protected-broadcast>` declaration from `PHHIMS_APK` and applies the bytecode fixes of v0.3.3 to v0.3.11 that are not there yet, and re-signs the APK with `KEYSTORE` if it changed anything; an APK built with patches 0002 to 0008 is packed as it is. `aapt2 link` needs `--keep-raw-values` (the script sets it): without it, `mnc="07"` is stored as the integer 7, CarrierConfig reads `"7"` and the entry never matches the SIM.
 
 **Releases:** set `version` and `versionCode` in `module/module.prop`, add the changes to `CHANGELOG.md`, merge, then publish a GitHub release whose tag equals `version`. The workflow in `.github/workflows/build.yml` builds the zip, attaches it to the release and updates `update.json`. It signs the overlays with the repository secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD` if they are set, otherwise with a key made for that build.
 
