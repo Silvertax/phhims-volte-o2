@@ -9,6 +9,15 @@ log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 # tracking a minute after boot, until then action.sh reads the radio log of this boot (v0.3.5).
 rm -f /data/adb/phhims-volte.ims
 
+# A ROM with its own IMS (LineageOS for r8q since late November 2026) does not need PhhIms, and both
+# would claim the IMS role. Mount nothing, so an update of the ROM cannot leave two IMS stacks.
+. "$MODDIR/rom-ims.sh"
+if own=$(rom_ims early); then
+  echo 0 > "$CNT"
+  log "ROM has its own IMS ($own): module inactive, nothing mounted. Remove the module and use the ROM's VoLTE."
+  exit 0
+fi
+
 n=$(cat "$CNT" 2>/dev/null || echo 0)
 n=$((n + 1))
 echo "$n" > "$CNT"

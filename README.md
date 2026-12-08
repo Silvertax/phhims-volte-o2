@@ -2,6 +2,8 @@
 
 KernelSU / Magisk module that brings VoLTE and SMS over IMS to the Snapdragon Galaxy S20 FE (r8q), using the open-source IMS stack PhhIms. It started as an o2 Germany (Telefónica) version of **[buddi0812/r8q-volte-phhims](https://github.com/buddi0812/r8q-volte-phhims)** and now runs with several carriers and ROMs; ten faults in the setup and in PhhIms are fixed along the way (see [Fixed faults](#fixed-faults)). **Testers are wanted**: other carriers, other ROMs and Android 16, see [Testers wanted](#testers-wanted).
 
+> **Official LineageOS now has its own VoLTE for the S20 FE.** LineageOS builds for r8q from the end of November 2026 on bring their own IMS stack (`ImsStack`, with VoLTE and Wi-Fi calling; [the change](https://github.com/LineageOS/android_device_samsung_sm8250-common/commit/1531da7)). On those builds this module is not needed and gets in the way: remove it, reboot, and turn on VoLTE (and Wi-Fi calling) in the SIM settings. From v0.3.12 the module refuses a new install on such a ROM, and an installed module stays inactive after the ROM is updated, with the status button saying so. The module is still meant for ROMs and older builds without their own IMS.
+
 ## Credits
 
 - **[buddi0812](https://github.com/buddi0812)**: original module ([r8q-volte-phhims](https://github.com/buddi0812/r8q-volte-phhims) v0.1, made for Airtel India on PixelOS 17): the PhhIms patch for r8q, the KernelSU module and the overlays, which this project builds on. His README is kept as [ORIGINAL-README.md](ORIGINAL-README.md).
@@ -14,7 +16,7 @@ KernelSU / Magisk module that brings VoLTE and SMS over IMS to the Snapdragon Ga
 
 Experimental. Tested so far:
 
-- **o2 Germany (262-07):** Galaxy S20 FE SM-G780G, unofficial LineageOS 24.0 (r8q Cloud, Android 17), KernelSU v3.3.1 in the kernel, SELinux enforcing, with a dedicated IMS APN. In daily use since v0.2.2-o2.
+- **o2 Germany (262-07):** Galaxy S20 FE SM-G780G, official LineageOS 24.0 (Android 17; until 2026-11-20 the unofficial r8q Cloud build), KernelSU v3.3.1 in the kernel, SELinux enforcing, with a dedicated IMS APN. In daily use since v0.2.2-o2.
 - **ONDO Mongolia (428-33), reported by a tester:** SM-G781N, Lunaris AOSP (Android 16), KernelSU 3.3.1 with the Shadow kernel, v0.3.2. IMS registers and calls work in both directions once an IMS APN is added. The stuck call screen seen there is fixed in v0.3.3.
 - **VIVACOM Bulgaria (284-03), reported by a tester:** SM-G781B, LineageOS 24.0 nightly (Android 17), v0.3.3 to v0.3.8. IMS registers and calls work in both directions over VoLTE; the speakerphone works with v0.3.6. HD voice works between VIVACOM phones in both directions; calls with A1 use normal quality, see [Known issues](#known-issues). The caller staying in the call after a local hangup is fixed in v0.3.4 (confirmed); with v0.3.8 outgoing calls ring with one tone instead of two (confirmed).
 - **A1 Bulgaria (284-01), reported by the same tester:** same phone, v0.3.8. IMS registers once the ROM's default APNs are restored, and outgoing calls go over VoLTE. Incoming calls arrive over 3G instead, see [Known issues](#known-issues).
@@ -129,6 +131,15 @@ The carrier list in `overlays/cc/res/xml/vendor.xml` additionally enables VoLTE 
   su -c "logcat -d -b radio | sed -E 's/[0-9]{7,}/NUM/g' > /sdcard/Download/volte-radio.txt"
   ```
   Look it over before posting it publicly.
+
+## Changes in v0.3.12 (2026-12-08)
+
+**Official LineageOS brings its own IMS.** Since the changes of 2026-11-28 to the LineageOS device tree shared by the S20 FE (`sm8250-common`), the ROM builds its own IMS stack (`hardware/lineage/generic-ims`: `ImsStack`, package `com.android.imsstack`, plus Iwlan for Wi-Fi calling) and the radio HAL from source; the audio workaround this module drives with `vendor.calls.slot_id` was removed from the ROM's audio HAL in the same batch. The VIVACOM tester's module stopped working after updating to the nightly of 2026-12-05, a Wi-Fi calling toggle appeared, and the status button could not read the IMS state: PhhIms and the ROM's IMS both claim the IMS role.
+
+- New `rom-ims.sh`: detects a ROM's own IMS by its app (`ImsStack` in `system_ext`, `system` or `product`, or the package `com.android.imsstack`).
+- `customize.sh`: refuses a new install on such a ROM. An update of an installed module goes through, so the new version replaces one that would still mount PhhIms.
+- `post-fs-data.sh`: mounts nothing on such a ROM and notes it in the module log; `service.sh` stops right after boot.
+- Status button: says that the ROM has its own VoLTE and Wi-Fi calling and that the module can be removed.
 
 ## Changes in v0.3.11 (2026-11-30)
 

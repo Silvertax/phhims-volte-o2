@@ -21,6 +21,8 @@ net=$(field "$(getprop gsm.network.type)" "$n")
 # IMS registration: kept by service.sh from the radio log (see ims-state.sh). If the file is
 # missing (service.sh not run yet), read the radio log buffer directly.
 . "$MODDIR/ims-state.sh"
+. "$MODDIR/rom-ims.sh"
+own_ims=$(rom_ims)
 radio=$(logcat -d -b radio 2>/dev/null)
 if [ ! -s "$IMS_STATE" ]; then
   IMS_STATE=$(mktemp 2>/dev/null || echo /dev/phhims-volte.ims.$$)
@@ -94,7 +96,9 @@ else
   nopcscf_age=$(( $(date +%s) - nopcscf_first ))
 fi
 
-if [ "$installed" != yes ]; then
+if [ -n "$own_ims" ]; then
+  verdict="INFO: this ROM has its own VoLTE and Wi-Fi calling ($own_ims), so the module stays inactive and is not needed. Remove it in KernelSU or Magisk, reboot, and turn on VoLTE (and Wi-Fi calling) in the SIM settings."
+elif [ "$installed" != yes ]; then
   verdict="PROBLEM: PhhIms is not installed. See the module log."
 elif [ "$overlays" -lt 3 ]; then
   verdict="PROBLEM: only $overlays of 3 overlays are active, so Android does not use PhhIms. This module supports Android 17 (SDK 37) and, as a test, Android 16 (SDK 36)."
@@ -128,7 +132,8 @@ Module:     $(prop version) ($(date '+%F %H:%M'))
 Device:     $(getprop ro.product.model) ($(getprop ro.product.device)), Android $(getprop ro.build.version.release) (SDK $sdk)
 ROM:        $rom
 Carrier:    $oper ($plmn), SIM slot $((slot + 1)), $net
-PhhIms:     installed $installed, overlays $overlays/3, IMS feature $feature, boot guard $guard
+PhhIms:     installed $installed, overlays $overlays/3, IMS feature $feature, boot guard $guard${own_ims:+
+ROM IMS:    $own_ims}
 IMS:        ${regs:-unknown}${since:+ since $since}${caps:+, $caps}${nopcscf:+
 IMS server: none offered by the network (last at $nopcscf)}
 VoLTE cfg:  $volte_cc

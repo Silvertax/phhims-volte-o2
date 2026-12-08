@@ -5,6 +5,12 @@ CNT=/data/adb/phhims-volte.bootcount
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 
 while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 5; done
+# Inactive on a ROM with its own IMS (post-fs-data.sh mounted nothing), see rom-ims.sh
+. "$MODDIR/rom-ims.sh"
+if rom_ims >/dev/null; then
+  echo 0 > "$CNT"
+  exit 0
+fi
 # v0.3.11: a bigger radio log buffer. PhhIms logs a lot during calls, so the default buffer often
 # covers only the last few minutes, and the cause of a failure was gone by the time the log was
 # saved. 16 MB keeps hours of normal use. It is set at every boot and does not survive a reboot.
