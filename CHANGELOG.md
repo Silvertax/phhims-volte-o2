@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.12 (2026-12-08)
+
+- Official LineageOS for the S20 FE now has its own VoLTE and Wi-Fi calling (builds from the end of November 2026 on). On those builds the module is not needed and gets in the way of the ROM's own IMS. The module now notices this: a new install is refused, an installed module stays inactive after the ROM update, and the status button says that the module can be removed. Then turn on VoLTE (and Wi-Fi calling) in the SIM settings. Found through a report from the VIVACOM tester.
+
 ## v0.3.11 (2026-11-30)
 
 - Fixed: VoLTE could stop working without the phone noticing. When a connection problem came up while PhhIms thought a call was going on, it postponed reconnecting until the call ended, and sometimes that never happened. Android still showed VoLTE as ready, so the next outgoing call waited 10 seconds and then went over 2G without HD. PhhIms now checks every minute and reconnects as soon as no call is running. Found in my own radio log; the module patches PhhIms.

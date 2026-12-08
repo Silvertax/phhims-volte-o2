@@ -2,6 +2,21 @@
 # Static overlays are only registered when their SDK version matches the ROM. Without them
 # Android never hands IMS over to PhhIms, so refuse other Android versions instead of
 # installing something that cannot work.
+# ROM with its own IMS (v0.3.12): a new install is refused. An update of an installed module goes
+# through, so an older version that would still mount PhhIms is replaced by one that stays inactive.
+. "$MODPATH/rom-ims.sh"
+if own=$(rom_ims); then
+  ui_print "! This ROM has its own VoLTE and Wi-Fi calling:"
+  ui_print "  $own"
+  ui_print "  The module is not needed there and would get in its way."
+  ui_print "  Turn on VoLTE (and Wi-Fi calling) in the SIM settings instead."
+  if [ -d /data/adb/modules/phhims_volte ]; then
+    ui_print "- Updating anyway: this version stays inactive on this ROM."
+    ui_print "  Remove the module after the reboot."
+  else
+    abort "! Not installed: the ROM brings its own IMS."
+  fi
+fi
 sdk=$(getprop ro.build.version.sdk)
 release=$(getprop ro.build.version.release)
 case "$sdk" in
