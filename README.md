@@ -3,6 +3,8 @@
 KernelSU / Magisk module that brings VoLTE and SMS over IMS to the Snapdragon Galaxy S20 FE (r8q), using the open-source IMS stack PhhIms. It started as an o2 Germany (Telefónica) version of **[buddi0812/r8q-volte-phhims](https://github.com/buddi0812/r8q-volte-phhims)** and now runs with several carriers and ROMs; ten faults in the setup and in PhhIms are fixed along the way (see [Fixed faults](#fixed-faults)). **Testers are wanted**: other carriers, other ROMs and Android 16, see [Testers wanted](#testers-wanted).
 
 > **Official LineageOS now has its own VoLTE for the S20 FE.** LineageOS builds for r8q from the end of November 2026 on bring their own IMS stack (`ImsStack`, with VoLTE and Wi-Fi calling; [the change](https://github.com/LineageOS/android_device_samsung_sm8250-common/commit/1531da7)). On those builds this module is not needed and gets in the way: remove it, reboot, and turn on VoLTE (and Wi-Fi calling) in the SIM settings. From v0.3.12 the module refuses a new install on such a ROM, and an installed module stays inactive after the ROM is updated, with the status button saying so. The module is still meant for ROMs and older builds without their own IMS.
+>
+> With the ROM's own IMS so far: **VIVACOM Bulgaria** (tester, nightly of 2026-12-05) works like with the module: HD between VIVACOM phones, normal quality to other networks (an interconnect limit, as before), and calls in both directions stay on LTE with no fallback to 3G/2G. **o2 Germany** (maintainer) works on a first check.
 
 ## Credits
 
