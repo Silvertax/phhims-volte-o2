@@ -17,6 +17,17 @@ if own=$(rom_ims); then
     abort "! Not installed: the ROM brings its own IMS."
   fi
 fi
+# PhhIms already there on a new install (v0.3.13): the ROM ships it, or another VoLTE module is
+# active. Two copies of the same package would fight over the IMS role.
+if [ ! -d /data/adb/modules/phhims_volte ]; then
+  phh=$(pm path me.phh.ims 2>/dev/null | head -n 1)
+  if [ -n "$phh" ]; then
+    ui_print "! PhhIms is already installed: ${phh#package:}"
+    ui_print "  Either the ROM ships it or another VoLTE module is active."
+    ui_print "  Use that one, or remove the other module first."
+    abort "! Not installed: PhhIms is already there."
+  fi
+fi
 sdk=$(getprop ro.build.version.sdk)
 release=$(getprop ro.build.version.release)
 case "$sdk" in

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.13 (2026-12-13)
+
+- The status button now shows which IMS service Android uses for calls, and says so when it is not PhhIms: then the ROM or another module brings its own IMS, whatever ROM it is. Until now only LineageOS's own IMS (and ROMs that take it over) was recognised. Asked for by the ONDO tester.
+- A new install is refused if PhhIms is already there, because the ROM ships it or another VoLTE module is active.
+- New tested setup: Unitel (Mongolia).
+
 ## v0.3.12 (2026-12-08)
 
 - Official LineageOS for the S20 FE now has its own VoLTE and Wi-Fi calling (builds from the end of November 2026 on). On those builds the module is not needed and gets in the way of the ROM's own IMS. The module now notices this: a new install is refused, an installed module stays inactive after the ROM update, and the status button says that the module can be removed. Then turn on VoLTE (and Wi-Fi calling) in the SIM settings. Found through a report from the VIVACOM tester.

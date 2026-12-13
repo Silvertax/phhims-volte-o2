@@ -19,7 +19,8 @@ KernelSU / Magisk module that brings VoLTE and SMS over IMS to the Snapdragon Ga
 Experimental. Tested so far:
 
 - **o2 Germany (262-07):** Galaxy S20 FE SM-G780G, official LineageOS 24.0 (Android 17; until 2026-11-20 the unofficial r8q Cloud build), KernelSU v3.3.1 in the kernel, SELinux enforcing, with a dedicated IMS APN. In daily use since v0.2.2-o2.
-- **ONDO Mongolia (428-33), reported by a tester:** SM-G781N, Lunaris AOSP (Android 16), KernelSU 3.3.1 with the Shadow kernel, v0.3.2. IMS registers and calls work in both directions once an IMS APN is added. The stuck call screen seen there is fixed in v0.3.3.
+- **ONDO Mongolia (428-33), reported by a tester:** SM-G781N, Lunaris AOSP (Android 16), KernelSU 3.3.1 with the Shadow kernel, v0.3.2. IMS registers and calls work in both directions once an IMS APN is added. The stuck call screen seen there is fixed in v0.3.3. Stable after a month of testing (2026-12).
+- **Unitel Mongolia, reported by the same tester:** same phone and ROM. Calls in both directions work.
 - **VIVACOM Bulgaria (284-03), reported by a tester:** SM-G781B, LineageOS 24.0 nightly (Android 17), v0.3.3 to v0.3.8. IMS registers and calls work in both directions over VoLTE; the speakerphone works with v0.3.6. HD voice works between VIVACOM phones in both directions; calls with A1 use normal quality, see [Known issues](#known-issues). The caller staying in the call after a local hangup is fixed in v0.3.4 (confirmed); with v0.3.8 outgoing calls ring with one tone instead of two (confirmed).
 - **A1 Bulgaria (284-01), reported by the same tester:** same phone, v0.3.8. IMS registers once the ROM's default APNs are restored, and outgoing calls go over VoLTE. Incoming calls arrive over 3G instead, see [Known issues](#known-issues).
 - **Turkcell Turkey (286-01), reported by a contributor:** SM-G780G, official LineageOS 24.0 nightly (Android 17), Magisk 28.1. IMS registers and VoLTE calls work once the `ims` APN is added. On dual-SIM boots PhhIms could start before the SIM was loaded and stay unregistered; fixed in v0.3.9.
@@ -74,6 +75,7 @@ From v0.3 the module has an **Action** button in the module list of KernelSU and
 - whether the registration refresh is scheduled, when it is due and when it last ran
 - outgoing VoLTE calls since boot and failed call setups in the radio log
 - from v0.3.10, a hint when IMS is not registered because the phone is on 5G standalone
+- from v0.3.13, which IMS service Android uses for calls, and a warning when it is not PhhIms
 - a verdict: `OK`, `WAIT`, `CHECK` or `PROBLEM`
 
 Before v0.3.5 it could show the state from before a reboot during the first minute after boot. The report is also saved to `/sdcard/Download/phhims-volte-status.txt`. It contains no phone numbers, so a screenshot or the file can be posted as it is.
@@ -133,6 +135,14 @@ The carrier list in `overlays/cc/res/xml/vendor.xml` additionally enables VoLTE 
   su -c "logcat -d -b radio | sed -E 's/[0-9]{7,}/NUM/g' > /sdcard/Download/volte-radio.txt"
   ```
   Look it over before posting it publicly.
+
+## Changes in v0.3.13 (2026-12-13)
+
+**A more general check for another IMS** (asked for by the ONDO tester). The check in v0.3.12 only knows the IMS app LineageOS added (`ImsStack`), so it also covers ROMs that take it over from LineageOS, but not a ROM with a different IMS implementation.
+
+- Status button: asks Android which ImsService it has bound for calls on the SIM's slot (`cmd phone ims get-ims-service`, carrier override first, then the device one) and shows it in a new line `IMS service:`. If it is another package than PhhIms, the verdict says so and names it, whatever ROM or module it comes from. RCS services such as Google's Carrier Services are not counted, as only the service for calls is asked for.
+- `customize.sh`: a new install is refused if PhhIms is already installed, because the ROM ships it or another VoLTE module is active.
+- README: Unitel Mongolia as a tested setup.
 
 ## Changes in v0.3.12 (2026-12-08)
 

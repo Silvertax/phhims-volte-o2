@@ -65,6 +65,19 @@ up=$(cut -d. -f1 /proc/uptime)
 uptime_s="$((up / 3600))h $((up % 3600 / 60))min"
 
 if pm path me.phh.ims >/dev/null 2>&1; then installed=yes; else installed=no; fi
+# Which ImsService Android has bound for calls (MMTEL) on this slot: a carrier override first, else
+# the device one. Any other package there means another IMS, from the ROM or a module, holds the
+# role PhhIms needs, whatever the ROM (v0.3.13). Empty while nothing is bound yet.
+ims_svc() {
+  cmd phone ims get-ims-service -s "$slot" "$1" 2>/dev/null | tr -d '\r' |
+    grep -E '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$' | tail -n 1
+}
+svc=$(ims_svc -c)
+svc_src=carrier
+if [ -z "$svc" ]; then
+  svc=$(ims_svc -d)
+  svc_src=device
+fi
 # The overlays tell Android to use PhhIms for IMS. They only load on the Android version they
 # were built for, so none active usually means the wrong Android version.
 overlays=$(cmd overlay list 2>/dev/null | grep -c '\[x\] me\.phh\.ims')
@@ -104,6 +117,8 @@ elif [ "$overlays" -lt 3 ]; then
   verdict="PROBLEM: only $overlays of 3 overlays are active, so Android does not use PhhIms. This module supports Android 17 (SDK 37) and, as a test, Android 16 (SDK 36)."
 elif [ "$feature" != declared ]; then
   verdict="PROBLEM: the IMS feature is not declared, so Android does not start IMS. See the module log."
+elif [ -n "$svc" ] && [ "$svc" != me.phh.ims ]; then
+  verdict="PROBLEM: Android gave the IMS role for calls to $svc ($svc_src), not to PhhIms: the ROM or another module brings its own IMS. Use that one and remove this module, or remove the other one."
 elif [ -z "$regs" ] && [ "$up" -lt 180 ]; then
   verdict="WAIT: the phone started less than 3 minutes ago. Tap again in a minute."
 elif [ "$regs" != registered ] && [ "$net" = NR ]; then
@@ -134,6 +149,7 @@ ROM:        $rom
 Carrier:    $oper ($plmn), SIM slot $((slot + 1)), $net
 PhhIms:     installed $installed, overlays $overlays/3, IMS feature $feature, boot guard $guard${own_ims:+
 ROM IMS:    $own_ims}
+IMS service: ${svc:-unknown}${svc:+ ($svc_src)}
 IMS:        ${regs:-unknown}${since:+ since $since}${caps:+, $caps}${nopcscf:+
 IMS server: none offered by the network (last at $nopcscf)}
 VoLTE cfg:  $volte_cc
