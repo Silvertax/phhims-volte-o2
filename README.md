@@ -123,6 +123,13 @@ The carrier list in `overlays/cc/res/xml/vendor.xml` additionally enables VoLTE 
 
 ## Troubleshooting
 
+**Before reporting a problem**, please go through these steps. Several testers have run the module for weeks without trouble, so a fresh start often clears what looks like a fault (suggested by the ONDO tester):
+
+1. Update to the latest version from the module list.
+2. Tap the status button and follow what its last line says.
+3. Reset the mobile network settings: Settings, System, Reset options, *Reset mobile network settings*. This also removes APNs you added yourself, so add the IMS APN again afterwards if your carrier needs it (see [IMS APN](#ims-apn)), then reboot.
+4. Two minutes after boot, tap the status button again. If the problem is still there, report it with a screenshot of the status button and, for failed calls, the radio log below.
+
 - **Start with the status button.** Its last line names the most likely problem.
 - **Boot-loop protection:** if the phone fails to finish booting twice in a row, the module skips its mounts on the next boot. Creating `/data/adb/phhims-volte.disable` skips them manually.
 - **Logs for a call** (PhhIms logs to the radio buffer):
